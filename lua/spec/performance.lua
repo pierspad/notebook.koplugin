@@ -58,7 +58,15 @@ doc:goToPage(4); local before=calls; paint()
 assert(calls==before,"adjacent page cache missed")
 c:_repaintRegion(10,30,140,170,true); exact()
 c:_repaintRegion(30,55,35,40,true); exact()
+local checkpoint = calls
 doc:addStroke(ink(100)); paint(); exact()
+assert(calls==checkpoint+1,"appending a stroke replayed old ink")
+checkpoint=calls
+for i=1,5 do doc:addStroke(ink(100+i)) end
+paint(); exact()
+assert(calls==checkpoint+5,"multiple appended strokes replayed old ink")
+doc:undo(); doc:addStroke(ink(20)); doc:addStroke(ink(30))
+paint(); exact()
 doc:undo(); paint(); exact(); doc:redo(); paint(); exact()
 doc:beginBatch(); doc:addStroke(ink(110)); paint(); exact()
 doc:commitBatch(); paint(); exact()

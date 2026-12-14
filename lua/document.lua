@@ -158,17 +158,20 @@ function Document:_inBatch()
 end
 
 -- Invalidate derived pixels/data only for the page that actually changed.
-function Document:_touchPage(index)
+function Document:_touchPage(index, appended)
     local page = self.pages[index or self.current_page]
     if page then
         page.revision = (page.revision or 0) + 1
+        -- A snapshot can serve as a prefix only across pure appends.
+        -- Every other edit (including undo, redo or a batch) breaks the chain.
+        page._append_count = appended and (page._append_count or 0) + 1 or 0
         page._serialized = nil
     end
 end
 
 --- Records an operation and clears the redo branch.
 function Document:_record(op)
-    self:_touchPage(op.page)
+    self:_touchPage(op.page, op.type == "add")
     table.insert(self.undo_stack, op)
     if #self.undo_stack > MAX_HISTORY then
         table.remove(self.undo_stack, 1)

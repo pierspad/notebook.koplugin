@@ -101,6 +101,40 @@ for _,rgb in ipairs({false,true}) do
   actual:free();Screen.bb:free()
  end
 end
+-- Compare append-only snapshot reuse against a fresh raster, including
+-- overlapping translucent ink and an undo followed by a divergent edit.
+for _,rgb in ipairs({false,true}) do
+ local ffi=require('ffi')
+ Screen.isColorEnabled=function() return rgb end
+ Screen.bb=BB.new(320,400,rgb and BB.TYPE_BBRGB32 or BB.TYPE_BB8)
+ local doc=Document:new(nil)
+ local canvas=Canvas:new{document=doc,content={x=0,y=0,w=320,h=400}}
+ local function add(i)
+    local marker=i%5==0
+    local stroke=Stroke:new{tool=marker and 'highlighter' or 'pen',width=marker and 16 or 3,
+        tint=0x1FDD835,color=i%2==0 and 0x11E88E5 or 0}
+    local x,y=20+i*37%230,25+i*41%340
+    stroke:addPoint(x,y,1);stroke:addPoint(x+40,y+10,1)
+    doc:addStroke(stroke)
+ end
+ local function compare()
+    canvas:paintTo(Screen.bb,0,0)
+    local ref=Screen.bb:copy()
+    ref:fill(BB.COLOR_WHITE)
+    canvas:_drawTemplate(ref)
+    load('renderer').drawPage(ref,doc:getPage(),1,0,0,rgb)
+    local bytes=tonumber(ref.stride)*ref.h
+    assert(ffi.string(ref.data,bytes)==ffi.string(Screen.bb.data,bytes),'dense snapshot diverged')
+    ref:free()
+ end
+ for i=1,400 do add(i) end
+ compare()
+ for i=401,425 do add(i) end
+ compare()
+ doc:undo();add(91);add(99);compare()
+ doc:undo();doc:redo();compare()
+ canvas:stop();Screen.bb:free()
+end
 Screen.bb=original
 assert(fast>0,'no fast feedback')
 if Device.input and Device.input.teardown then Device.input:teardown() end

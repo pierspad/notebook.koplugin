@@ -131,19 +131,24 @@ function CanvasRender:paintTo(bb, x, y)
     local cache_limit = snapshot_bytes > 0
         and math.min(2, math.floor(12 * 1024 * 1024 / snapshot_bytes)) or 0
     stable = stable and bounds ~= nil and cache_limit > 0
-    local key = cache_key .. "|" .. tostring(page.revision or 0)
+    local revision = page.revision or 0
+    local key = cache_key
         .. "|" .. tostring(Screen.isColorEnabled and Screen:isColorEnabled())
         .. "|" .. self.dimen.w .. "|" .. self.dimen.h .. "|" .. bpp
         .. "|" .. x .. "|" .. y .. "|" .. self.content.x .. "|" .. self.content.y
         .. "|" .. self.content.w .. "|" .. self.content.h
         .. "|" .. (bounds and bounds.x or "") .. "|" .. (bounds and bounds.y or "")
         .. "|" .. (bounds and bounds.w or "") .. "|" .. (bounds and bounds.h or "")
-    local cached, cached_index
+    local cached, cached_index, appended
     if stable then
         for i, entry in ipairs(self.page_render_cache) do
-            if entry.key == key then
-                cached, cached_index = entry, i
-                break
+            if entry.page == page and entry.key == key then
+                local delta = revision - entry.revision
+                if delta == 0 or (delta > 0 and delta <= (page._append_count or 0)
+                    and #page.strokes == entry.count + delta) then
+                    cached, cached_index, appended = entry, i, delta
+                    break
+                end
             end
         end
     end
@@ -167,6 +172,14 @@ function CanvasRender:paintTo(bb, x, y)
     if cached then
         bb:blitFrom(cached.bb, cached.bounds.x, cached.bounds.y,
             0, 0, cached.bounds.w, cached.bounds.h)
+        if appended > 0 then
+            local color = Screen.isColorEnabled and Screen:isColorEnabled() or false
+            for i = cached.count + 1, #page.strokes do
+                Renderer.drawStroke(bb, page.strokes[i], nil, color)
+            end
+            cached.bb:blitFrom(bb, 0, 0, bounds.x, bounds.y, bounds.w, bounds.h)
+            cached.revision, cached.count = revision, #page.strokes
+        end
         table.remove(self.page_render_cache,cached_index)
         table.insert(self.page_render_cache,1,cached)
         return
@@ -188,7 +201,7 @@ function CanvasRender:paintTo(bb, x, y)
             table.remove(self.page_render_cache).bb:free()
         end
         table.insert(self.page_render_cache,1,{
-            key=key, page=page, bb=copyBounds(bb, bounds), bounds=bounds,
+            key=key, page=page, revision=revision, count=#page.strokes, bb=copyBounds(bb, bounds), bounds=bounds,
         })
     end
     local preview=self.transform_gesture and self.transform_gesture.preview or self.stroke
