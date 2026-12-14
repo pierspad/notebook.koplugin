@@ -189,6 +189,13 @@ or personal device data.
   refresh methods: request counts/areas do not measure panel time or energy.
 - `tools/check-gzipwriter.lua` compares native and portable gzip bytes,
   including chunk boundaries and native-library lifetime across GC.
+- Run `./luajit /path/to/tools/bench-menu-page.lua /path/to/lua` from the
+  KOReader runtime to compare median and p95 CPU times for 1,600 synthetic
+  strokes, repeated menu opens and color changes. An optional second argument
+  supplies the directory containing the Lua test stubs. The benchmark uses
+  native BB8 with stub widgets, excluding glyph layout and e-ink latency.
+  Only consecutive single-stroke additions can extend a cached page. A batch,
+  erasure, transform, undo or redo must invalidate the previous prefix.
 - `tools/bench-xopp-contours.lua` compares export CPU time and Lua allocations
   against a preserved baseline, using generated multipart markers. Run it from
   a compiled KOReader runtime with current/baseline Lua paths and a disposable
