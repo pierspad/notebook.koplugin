@@ -5,7 +5,10 @@ require("uistubs").install({})
 
 local UIManager = require("ui/uimanager")
 local pending = {}
+local clock, schedules = 0, 0
+require("ui/time").now = function() return clock end
 UIManager.scheduleIn = function(_, delay, callback)
+    schedules = schedules + 1
     pending[callback] = delay
 end
 UIManager.unschedule = function(_, callback)
@@ -28,10 +31,20 @@ assert(pending[snap.callback] == Tuning.hold_delay_ms / 1000,
 snap:trigger()
 assert(not result and not snap.snapped, "a dot was recognized as a shape")
 for x=110,300,10 do
+    clock = clock + 8
     stroke:addPoint(x, 200, 1)
     snap:moved(x, 200)
 end
 assert(pending[snap.callback], "moving the nib did not restart the hold timer")
+assert(schedules == 2, "timer insertions during motion: "..schedules)
+local last_move = clock
+local first_eligible_move = 3 * 8 -- fourth point, including pen-down
+clock = Tuning.hold_delay_ms + first_eligible_move
+pending[snap.callback] = nil
+snap.callback()
+assert(not result and pending[snap.callback] == (last_move - first_eligible_move) / 1000, "early timer did not defer recognition")
+clock = last_move + Tuning.hold_delay_ms
+pending[snap.callback] = nil
 snap.callback()
 assert(result and result.shape_kind == "arrow", "the held line did not become an arrow")
 assert(snap.snapped, "recognition did not stop further live points")
@@ -64,11 +77,19 @@ for _,tool in ipairs({"pen","highlighter"}) do
     end
 end
 
+-- A brief pause should present the tail within one default refresh interval.
+local Refresh = require("canvasrefresh")
+local frame = setmetatable({idle_flush_cb=function() end, last_refresh=clock}, {__index=Refresh})
+clock = clock + 8
+frame:_maybeFlush()
+assert(pending[frame.idle_flush_cb] == 0.020, "tail delay: "..pending[frame.idle_flush_cb])
+clock = clock + 20
+frame:_flush()
+assert(not pending[frame.idle_flush_cb])
 print("hold-to-straighten timing and pen/marker recognition passed")
 
 -- Replacing freehand ink must cancel any trailing fast frame and use a local
 -- grayscale refresh before the held nib is lifted, without a full-screen flash.
-local Refresh=require("canvasrefresh")
 local SnapCanvas=require("snapcanvas")
 local screen=require("device").screen
 local modes={}

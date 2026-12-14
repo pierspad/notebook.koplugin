@@ -183,7 +183,7 @@ test("every tuning default is intentional and accounted for", function()
     -- set here so additions and accidental default changes are both explicit.
     local was = {
         refresh_interval_ms  = 20,
-        idle_flush_ms        = 35,
+        idle_flush_ms        = 20,
         reconcile_delay_ms   = 2000,
         jitter_floor_sq      = 4,
         eraser_radius        = 12,

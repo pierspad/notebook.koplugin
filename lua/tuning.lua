@@ -32,7 +32,7 @@ Tuning.spec = {
             .. "queues work faster than the hardware retires it.",
     },
     idle_flush_ms = {
-        default = 35, min = 10, max = 200, step = 5,
+        default = 20, min = 10, max = 200, step = 5,
         doc = "If the pen stops moving mid-stroke, the last fragment would "
             .. "otherwise sit unrefreshed until lift-off. This is how long we "
             .. "wait before flushing it.",

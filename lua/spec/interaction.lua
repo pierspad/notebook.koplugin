@@ -112,13 +112,28 @@ local preview=shapes.stroke;local paints=fast
 shapes:_extendShape(70,80)
 assert(shapes.stroke==preview and fast==paints,'stationary sample re-rasterized the figure')
 clock=1010;shapes:_extendShape(90,100)
-clock=1020;shapes:_extendShape(110,120)
+clock=1018;shapes:_extendShape(110,120)
 assert(shapes.stroke==preview and scheduled[shapes.shape_preview_cb],'preview throttle failed')
+assert(scheduled[shapes.shape_preview_cb] < 0.025,'small figure waited for the large frame interval')
 local snapshot=shapes.shape_gesture.background
+local before_release=fast+ui
 shapes:_endShape()
 local final=shapes.document:getPage().strokes[1]
+assert(fast+ui==before_release+1,'release submitted '..(fast+ui-before_release)..' refreshes')
 assert(final.x_max==110 and final.y_max==120,'pen-up lost latest throttled endpoint')
 assert(snapshot.freed and not scheduled[shapes.shape_preview_cb],'shape left a snapshot or callback alive')
+-- A large outline retains the conservative cadence. Shrinking it at
+-- release must clear pixels beyond the final bounds in the same frame.
+do
+ local page=Canvas:new{document=Document:new(nil),content={x=0,y=0,w=180,h=220}}
+ page.stopping=true;page.pen_width=2;page.shape_kind='rectangle'
+ clock=1500;page:_beginShape(10,10);page:_extendShape(165,200)
+ assert(Screen.bb:get(165,150)==0)
+ clock=1510;page:_extendShape(45,50)
+ assert(math.abs(scheduled[page.shape_preview_cb]-0.040)<0.00001)
+ page:_endShape()
+ assert(Screen.bb:get(165,150)==255,'previous outline survived a smaller queued endpoint')
+end
 -- Resizing and rotating recognized markers retain the actual brush metadata.
 local original=require('shape').create('rectangle',20,30,70,80,12,0,false)
 original.tool='highlighter';original.tint=160
@@ -165,6 +180,10 @@ local transform_canvas=Canvas:new{document=transform_doc,content={x=0,y=0,w=180,
 transform_canvas:_beginShapeTransform(original_shape,'se',70,80)
 clock=4000;transform_canvas:_extendShapeTransform(100,110)
 assert(transform_canvas.transform_gesture.preview,'fixture did not paint preview')
+clock=4008;transform_canvas:_extendShapeTransform(102,112)
+assert(scheduled[transform_canvas.transform_preview_cb]<0.03,'small transform retained full-page delay')
+clock=4040;transform_canvas:_extendShapeTransform(100,110)
+assert(not scheduled[transform_canvas.transform_preview_cb],'transform left a redundant timer')
 transform_canvas:_endShapeTransform()
 assert(transform_doc:getPage().strokes[1].x_max==100,'painted transform endpoint lost at release')
 transform_doc:undo();assert(transform_doc:getPage().strokes[1]==original_shape,'transform undo lost original')
@@ -204,3 +223,17 @@ do
  end
 end
 print('image selection: larger targets, outside dismissal, toolbar forwarding and palm protection passed')
+
+-- A page transition must replace the entire previous image on REAGL.
+local transition
+UI.setDirty=function(_,widget,mode,region)
+ if widget==nb and not region then transition=mode end
+end
+Screen.refreshPartial=function() end
+Screen.waveform_partial=4
+Screen._isREAGLWaveFormMode=function(_,mode) return mode==4 end
+nb:_fullRepaint()
+assert(transition=='partial','page transition used AUTO')
+Screen._isREAGLWaveFormMode=function() return false end
+nb:_fullRepaint()
+assert(transition=='ui','generic backend changed page refresh')

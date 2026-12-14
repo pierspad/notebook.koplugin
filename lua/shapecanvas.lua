@@ -8,6 +8,15 @@ local time = require("ui/time")
 
 local Screen = Device.screen
 local ShapeCanvas = {}
+local Tuning = require("tuning")
+
+-- Small outlines can follow the ink cadence. Scale back to the original
+-- 50 ms at half a page, using the last submitted rectangle at either zoom.
+local function previewInterval(canvas, gesture)
+    local c = canvas.content
+    local fraction = (gesture.area or 0) / (c.w * c.h)
+    return math.max(Tuning.refresh_interval_ms, math.min(50, 20 + math.floor(60 * fraction))) / 1000
+end
 
 -- Binary contour feedback is legible under the fast waveform and avoids
 -- rasterizing a large fill on every movement. The stored shape stays intact.
@@ -36,7 +45,7 @@ function ShapeCanvas:_extendShape(x, y)
     if not gesture or (x==(gesture.next_x or gesture.paint_x)
         and y==(gesture.next_y or gesture.paint_y)) then return end
     gesture.next_x, gesture.next_y = x, y
-    local interval=0.05
+    local interval=previewInterval(self, gesture)
     local elapsed=gesture.last_paint and time.to_ms(time.now()-gesture.last_paint)/1000 or interval
     if elapsed>=interval then
         self:_paintShape()
@@ -46,7 +55,7 @@ function ShapeCanvas:_extendShape(x, y)
     end
 end
 
-function ShapeCanvas:_paintShape()
+function ShapeCanvas:_paintShape(finishing)
     local gesture = self.shape_gesture
     if not gesture or not gesture.next_x then return end
     gesture.last_paint = time.now()
@@ -84,10 +93,12 @@ function ShapeCanvas:_paintShape()
         end
     end
     self.stroke = clean
+    if finishing then return end
     if clean then
         self:_drawShapePreview(clean)
         self:_accumulate(self:_viewBounds(clean))
     end
+    if self.pending then gesture.area = self.pending.w * self.pending.h end
     self:_flush()
 end
 
@@ -100,13 +111,16 @@ end
 
 function ShapeCanvas:_endShape()
     UIManager:unschedule(self.shape_preview_cb)
-    self:_paintShape()
+    -- A queued endpoint needs geometry only. Clear the old outline and
+    -- present the final pixels together, without flashing another preview.
+    local queued = self.shape_gesture.next_x ~= nil
+    if queued then self:_paintShape(true) end
     local gesture, stroke = self.shape_gesture, self.stroke
     if stroke and gesture.background then
         local x,y,w,h=self:_viewBounds(stroke)
         x,y,w,h=Rect.clamp(x,y,w,h,self.content)
         if x then
-            Screen.bb:blitFrom(gesture.background,x,y,x,y,w,h)
+            if not queued then Screen.bb:blitFrom(gesture.background,x,y,x,y,w,h) end
             self:_drawViewStroke(stroke)
             self:_accumulate(x,y,w,h)
         end
@@ -181,7 +195,7 @@ function ShapeCanvas:_extendShapeTransform(x, y)
     if not gesture or (x==(gesture.next_x or gesture.paint_x)
         and y==(gesture.next_y or gesture.paint_y)) then return end
     gesture.next_x, gesture.next_y = x, y
-    local interval = 0.05
+    local interval = previewInterval(self, gesture)
     local elapsed = gesture.last_paint and time.to_ms(time.now()-gesture.last_paint)/1000 or interval
     if elapsed >= interval then
         self:_paintShapeTransform()
@@ -209,6 +223,7 @@ function ShapeCanvas:_paintShapeTransform()
     local rx, ry, rw, rh = Rect.clamp(dirty.x, dirty.y, dirty.w, dirty.h, self.content)
     if rx then
         Screen.bb:blitFrom(gesture.background, rx, ry, rx, ry, rw, rh)
+        gesture.area = rw * rh
         self:_drawShapePreview(next_shape)
         self:_refreshNow(rx, ry, rw, rh, "fast")
     end
