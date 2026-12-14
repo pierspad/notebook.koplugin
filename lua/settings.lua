@@ -307,10 +307,10 @@ function SettingsDialog.sizeChoices(key, current, callback, total_width)
             cell_width=outer_width and math.max(1, outer_width - 2 * Size.border.thin) or CELL_W,
         }
         button.callback = function(selected)
-            callback(selected)
             for _, choice in ipairs(row.choices) do
                 choice:setSelected(choice.value == selected)
             end
+            callback(selected)
         end
         row.choices[#row.choices + 1] = button
         table.insert(row, button)

@@ -341,3 +341,55 @@ do
  assert(calls==1,'toolbar action was swallowed')
 end
 print('toolbar selection: accepted actions dismiss during pen grace')
+
+-- Exercise the real tool callbacks and count refreshes after layout.
+do
+    local book=require('notebook'):new{document=Document:new('/tmp/menu-budget.scribe')}
+    book:paintTo(Device.screen.bb,0,0)
+    local before_open=#rec.dirty
+    book:_openToolOptions(1)
+    assert(#rec.dirty==before_open+1,"active tool repainted toolbar on open")
+    local panel=rec.shown[#rec.shown]
+    panel:paintTo(Device.screen.bb,0,0)
+    local area=panel.panel.dimen
+    local old_top=UI.getTopmostVisibleWidget
+    UI.getTopmostVisibleWidget=function() return panel end
+    local opening=rec.dirty[#rec.dirty]
+    local mode,shown=opening.mode()
+    assert(mode=="ui" and shown==area,"opening used pre-layout coordinates")
+    local n=#rec.dirty
+    panel.action_rows[8].row:onTap()
+    assert(book.canvas.pen_color==0x1E53935 and book.canvas.tool=='pen')
+    assert(#rec.dirty==n+1,'color change also repainted toolbar')
+    local r=rec.dirty[#rec.dirty].region
+    assert(not rec.dirty[#rec.dirty].widget,"repainted whole menu for a color")
+    UI.getTopmostVisibleWidget=old_top
+    assert(r and r.h<area.h and r.w<=area.w,'color change refreshed entire menu')
+    panel.action_rows[8].row:onTap()
+    assert(#rec.dirty==n+1,'repeated color incurred a refresh')
+    panel.action_rows[2].row:onTap()
+    assert(book.tool_buttons[1].icon=='notebook.fountain' and #rec.dirty==n+3)
+    n=#rec.dirty
+    panel.footer.choices[5]:onTap()
+    r=rec.dirty[#rec.dirty].region
+    assert(#rec.dirty==n+1 and r.h<area.h and book.canvas.pen_width==22,"width repainted menu")
+    panel.footer.choices[5]:onTap()
+    assert(#rec.dirty==n+1,"duplicate width repaint")
+    -- Neither a covered menu nor a suspended one can write into another view.
+    local color=panel.action_rows[9].row
+    local paint=color.paintTo
+    color.paintTo=function() error("direct paint over overlay") end
+    UI.getTopmostVisibleWidget=function() return {covers_fullscreen=true} end
+    color:onTap()
+    assert(rec.dirty[#rec.dirty].widget==panel and not Safe.failed)
+    UI.getTopmostVisibleWidget=function() return panel end
+    book.canvas.suspended=true
+    panel.action_rows[8].row:onTap()
+    assert(rec.dirty[#rec.dirty].widget==panel and not Safe.failed)
+    book.canvas.suspended=false
+    UI.getTopmostVisibleWidget=old_top
+    color.paintTo=paint
+    panel:onCloseWidget()
+    r=rec.dirty[#rec.dirty].region
+    assert(r and r.w==area.w and r.h==area.h,'closing popover refreshed entire screen')
+end

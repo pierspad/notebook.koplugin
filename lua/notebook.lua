@@ -204,8 +204,12 @@ function Notebook:_openToolOptions(index)
     -- A menu describes the tool that is active. Long/double-tapping another
     -- icon therefore selects that tool first, instead of leaving two mutually
     -- contradictory highlights on screen.
-    self:_selectTool(index)
-    self:_showToolOptions(index)
+    if self.tool_buttons[index].selected and self.canvas.tool == TOOLS[index].tool then
+        self:_finishInteraction()
+    else
+        self:_selectTool(index)
+    end
+    self:_showToolOptions(index, true)
 end
 
 --[[--

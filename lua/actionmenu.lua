@@ -218,12 +218,32 @@ local ActionMenu = InputContainer:extend{
     draw_target = nil,
 }
 
+-- Tool popovers use single rows except for adjacent paired swatches.
+-- Preserve the normal sizes unless the panel would extend off the display.
+local function fitToolRows(menu, height)
+    local fixed = 2 * Size.border.window + (menu.title and ROW_H or 0)
+    if menu.header then fixed = fixed + menu.header:getSize().h end
+    if menu.footer then fixed = fixed + menu.footer:getSize().h end
+    local rows, sections, i = 0, 0, 1
+    while i <= #menu.actions do
+        local item, following = menu.actions[i], menu.actions[i+1]
+        if item.section then sections = sections + 1 end
+        rows = rows + 1
+        i = i + ((item.swatch and following and following.swatch and not following.section) and 2 or 1)
+    end
+    if rows == 0 then return height end
+    local available = Screen:getHeight() - fixed - rows * Size.line.thin
+    if menu.anchor then available = available - (menu.anchor.y or 0) - menu.anchor.h end
+    return math.min(height, math.max(ICON_SZ, math.floor(available / (rows + sections * 0.7))))
+end
+
 function ActionMenu:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
 
     local width = self.width or math.floor(Screen:getWidth() * 0.62)
     local content = VerticalGroup:new{ align = "left" }
     local row_h = self.row_height or ROW_H
+    if self.draw_target then row_h = fitToolRows(self, row_h) end
     self.action_rows = {}
 
     if self.title then
@@ -371,9 +391,45 @@ function ActionMenu:onDrawOutside(_, ges)
     return true
 end
 
+function ActionMenu:refreshItems(changed, area)
+    -- Opaque, fixed-size rows can repaint in place. Never paint over
+    -- another dialog or a screensaver, even on a delayed callback.
+    if UIManager:getTopmostVisibleWidget() == self and not self._menu_freed
+        and not self.draw_target:_isDisplayPaused() then
+        for _, row in ipairs(changed) do
+            row:paintTo(Screen.bb, row.dimen.x, row.dimen.y)
+        end
+        UIManager:setDirty(nil, "ui", area)
+    else
+        UIManager:setDirty(self, "ui", area)
+    end
+end
+
 function ActionMenu:_refreshRows()
+    local top, bottom
+    local changed = {}
+    local panel = self.panel.dimen
+    local regional = self.draw_target and not self.on_options_changed and panel
     for _, item in ipairs(self.action_rows) do
-        item.row:setSelected(actionIsSelected(item.action))
+        local selected = actionIsSelected(item.action)
+        if item.row.selected ~= selected then
+            item.row:setSelected(selected)
+            local d = item.row.dimen
+            if regional and d and d.y and d.h and d.h > 0 then
+                changed[#changed+1] = item.row
+                top = math.min(top or d.y, d.y)
+                bottom = math.max(bottom or 0, d.y + d.h)
+            else
+                regional = false
+            end
+        end
+    end
+    if regional then
+        if top then
+            local area = Geom:new{x=panel.x,y=top,w=panel.w,h=bottom-top}
+            self:refreshItems(changed, area)
+        end
+        return
     end
     if self.on_options_changed then self:on_options_changed() end
     UIManager:setDirty(self, "ui", self.panel.dimen)
@@ -427,11 +483,17 @@ function ActionMenu:onClose()
 end
 
 function ActionMenu:onShow()
-    UIManager:setDirty(self, "ui", self.panel.dimen)
+    -- Anchored panels get their final coordinates only during paintTo.
+    if self.draw_target then
+        UIManager:setDirty(self, function() return "ui", self.panel.dimen end)
+    else
+        UIManager:setDirty(self, "ui", self.panel.dimen)
+    end
     return true
 end
 
 function ActionMenu:onCloseWidget()
+    local area = self.draw_target and self.panel.dimen or nil
     if not self._menu_freed then
         self._menu_freed=true
         if self.on_dismiss then self.on_dismiss() end
@@ -439,7 +501,7 @@ function ActionMenu:onCloseWidget()
     end
     -- What was underneath may have been painted outside UIManager's accounting,
     -- so ask for the area back rather than assuming it will be restored.
-    UIManager:setDirty(nil, "ui")
+    UIManager:setDirty(nil, "ui", area)
 end
 
 -- Every way the event loop can enter this screen, behind a pcall and a

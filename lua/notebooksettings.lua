@@ -1,6 +1,7 @@
 -- Tool options and persisted canvas settings, independent of toolbar layout.
 local ActionMenu = require("actionmenu")
 local Device = require("device")
+local Geom = require("ui/geometry")
 local SettingsDialog = require("settings")
 local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
@@ -32,7 +33,7 @@ function Notebook:_colorActions(key, index, show_section)
             text = option[2], selected = function() return self.canvas[key] == value end,
             callback = function()
                 self:_setSetting(key, value)
-                self:_selectTool(index)
+                if self.canvas.tool ~= TOOLS[index].tool then self:_selectTool(index) end
             end,
         }
     end
@@ -40,7 +41,6 @@ function Notebook:_colorActions(key, index, show_section)
 end
 
 function Notebook:_showPenOptions()
-    self:_finishInteraction()
     local actions = {}
     for _index, option in ipairs({
         { "pen_style", "fineliner", _("Fineliner"), "notebook.fineliner" },
@@ -56,8 +56,13 @@ function Notebook:_showPenOptions()
             text = label,
             selected = function() return self.canvas[key] == value end,
             callback = function()
+                local changed = self.canvas[key] ~= value
                 self:_setSetting(key, value)
-                self:_selectTool(1)
+                if self.canvas.tool ~= TOOLS[1].tool then
+                    self:_selectTool(1)
+                elseif changed and key == "pen_style" then
+                    self:_refreshToolbar()
+                end
             end,
         })
     end
@@ -66,14 +71,22 @@ function Notebook:_showPenOptions()
 end
 
 function Notebook:_showToolMenu(index, title, actions, key)
-    self:_finishInteraction()
     local menu
     local menu_width = math.min(self.dimen.w - 2 * Size.border.window,
         math.max(key and SettingsDialog.choiceRowWidth() or 0, Screen:scaleBySize(340)))
     local footer = key and SettingsDialog.sizeChoices(key, self.canvas[key], function(value)
+        local changed = self.canvas[key] ~= value
         self:_setSetting(key, value)
         self.canvas.tool = TOOLS[index].tool
-        if menu then UIManager:setDirty(menu, "ui", menu.panel.dimen) end
+        if menu and changed then
+            local panel, cell = menu.panel.dimen, menu.footer.choices[1].dimen
+            if panel and cell.y and cell.h > 0 then
+                local area = Geom:new{x=panel.x, y=cell.y, w=panel.w, h=cell.h}
+                menu:refreshItems(menu.footer.choices, area)
+            else
+                UIManager:setDirty(menu, "ui", panel)
+            end
+        end
     end, menu_width)
     local text_size
     if TOOLS[index].tool == "text" then
@@ -103,7 +116,8 @@ function Notebook:_showToolMenu(index, title, actions, key)
     UIManager:show(menu)
 end
 
-function Notebook:_showToolOptions(index)
+function Notebook:_showToolOptions(index, interaction_finished)
+    if not interaction_finished then self:_finishInteraction() end
     local tool = TOOLS[index].tool
     if tool == "pen" then return self:_showPenOptions() end
     if tool == "highlighter" then

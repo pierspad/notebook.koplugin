@@ -16,23 +16,51 @@ nb:paintTo(Screen.bb,0,0)
 local menu;local UI=require('ui/uimanager');UI.show=function(_,w) menu=w end
 for _,index in ipairs(arg[4]=="editor-only" and {} or {1,2,5,6}) do
  nb:paintTo(Screen.bb,0,0)
- nb:_showToolOptions(index)
+ nb:_openToolOptions(index)
+ local underlay=Screen.bb:copy()
  menu:paintTo(Screen.bb,0,0)
  local d=menu.panel.dimen
+ assert(d.y>=menu.anchor.y+menu.anchor.h,"menu overlaps the tool buttons")
  assert(d.x>=0 and d.y>=0 and d.x+d.w<=Screen:getWidth() and d.y+d.h<=Screen:getHeight(),
     string.format('menu %d outside screen: %d,%d %dx%d',index,d.x,d.y,d.w,d.h))
  Screen.bb:writePNG(out..'/menu-'..index..'-'..Screen:getWidth()..'.png')
+ -- Reconstruct the panel using only requested refresh rectangles. Compare
+ -- against the actual native paint, including paired rows and translated labels.
+ local function checkRefresh(row)
+    local ffi=require('ffi')
+    local expected=Screen.bb:copy()
+    local requests={}
+    local dirty,top=UI.setDirty,UI.getTopmostVisibleWidget
+    UI.getTopmostVisibleWidget=function() return menu end
+    UI.setDirty=function(_,widget,mode,region)
+        assert((widget==nil or widget==menu) and mode=='ui' and region and region.h<d.h,'unbounded tool refresh')
+        requests[#requests+1]=region
+        assert(widget==nil,'option queued a full menu paint')
+    end
+    row:onTap()
+    UI.setDirty,UI.getTopmostVisibleWidget=dirty,top
+    for _,r in ipairs(requests) do
+        expected:blitFrom(Screen.bb,r.x,r.y,r.x,r.y,r.w,r.h)
+    end
+    -- Render rounded edges over the same paper, not the previous antialiasing.
+    Screen.bb:blitFrom(underlay,d.x,d.y,d.x,d.y,d.w,d.h)
+    menu:paintTo(Screen.bb,0,0)
+    local bytes=tonumber(expected.stride)*expected.h
+    assert(ffi.string(expected.data,bytes)==ffi.string(Screen.bb.data,bytes),'refresh missed changed pixels')
+    expected:free()
+ end
+ if menu.footer then checkRefresh(menu.footer.choices[4]) end
  -- Exercise every colour with real KOReader widgets, including deselection
  -- of the previous colour. Base Widget deliberately has no free() method.
  for _,item in ipairs(menu.action_rows) do
     if item.action.swatch then
         local swatch=item.row.icon_widget
         assert(not swatch.free,'native swatch unexpectedly owns a buffer')
-        item.row:onTap()
+        checkRefresh(item.row)
         assert(item.row.icon_widget==swatch and swatch.selected,'colour selection failed')
-        menu:paintTo(Screen.bb,0,0)
     end
  end
+ underlay:free()
  if index==6 then
     local picker=menu.header
     local initial=picker.sample._text_widget
