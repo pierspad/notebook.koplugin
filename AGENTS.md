@@ -14,7 +14,9 @@ or obtain ideas, but do not modify or repair them unless explicitly requested.
 - Prefer small, compatible fixes that preserve notebooks, undo history, and
   responsiveness. Check I/O failures and avoid following directory symlinks in
   recursive storage operations.
-- Preserve pre-existing changes. Do not commit, publish, or deploy unless asked.
+- Preserve pre-existing changes. Automatically commit each verified, coherent
+  change locally with an English Conventional Commit compatible with semantic-release.
+  Stage only your work. Never push, publish or deploy unless explicitly asked.
 
 ## Synchronize before every task
 
