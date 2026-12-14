@@ -172,15 +172,16 @@ function EraserCanvas:_queueEraseRepaint(x, y, w, h)
     self.erase_pending = Rect.grow(self.erase_pending, x, y, w, h)
 
     local now = time.now()
-    if not self.last_erase_repaint
-        or time.to_ms(now - self.last_erase_repaint) >= Tuning.erase_repaint_ms then
+    local elapsed = self.last_erase_repaint and time.to_ms(now - self.last_erase_repaint)
+        or Tuning.erase_repaint_ms
+    if elapsed >= Tuning.erase_repaint_ms then
         self:_flushEraseRepaint()
     elseif not self.erase_flush_scheduled then
         -- Too soon to repaint again, so make sure something comes back for it.
         -- Without this the last sweep of a slow, short rub sat in the buffer
         -- until the pen was lifted, and the ink looked like it had survived.
         self.erase_flush_scheduled = true
-        UIManager:scheduleIn(Tuning.erase_repaint_ms / 1000, self.erase_flush_cb)
+        UIManager:scheduleIn((Tuning.erase_repaint_ms - elapsed) / 1000, self.erase_flush_cb)
     end
 end
 

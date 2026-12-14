@@ -140,3 +140,16 @@ for _,zoom in ipairs({1,2}) do
  c:_eraseAlong(450,500);c:_endErase()
  assert(not scheduled[c.autosave_cb],'empty eraser gesture armed autosave')
 end
+
+-- A hit just before the repaint deadline must only wait the remaining gap.
+c,d=new()
+stroke(d,60,180);stroke(d,100,180)
+c:_eraseAlong(60,180)
+local interval=require('tuning').erase_repaint_ms
+clock=interval-8
+c:_eraseAlong(100,180)
+assert(scheduled[c.erase_flush_cb]==0.008,'extra delay after eraser hit: '..tostring(scheduled[c.erase_flush_cb]))
+clock=interval
+c.erase_flush_cb()
+assert(not c.erase_pending and not scheduled[c.erase_flush_cb])
+c:_endErase()
