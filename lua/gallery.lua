@@ -185,7 +185,13 @@ function Gallery:_layout()
     local footer_h = self:_footerHeight()
 
     local row_gap = margin + (cols == 4 and Size.padding.small or 3 * Size.padding.small)
-    local grid_h = self.dimen.h - self:_topInset() - header_h - footer_h - 2 * margin - row_gap
+    -- Simple UI's outer gesture box includes the top bar. The holder starts
+    -- below that bar and must end before the bottom navigation buttons.
+    local height = self.dimen.h
+    if type(self._navbar_content_h) == "number" and self._navbar_content_h > 0 then
+        height = math.min(height, self._navbar_content_h)
+    end
+    local grid_h = height - self:_topInset() - header_h - footer_h - 2 * margin - row_gap
     local rows = math.max(1, math.floor((grid_h + row_gap) / (card_h + row_gap)))
     if cols == 4 and rows > 3 then rows = 3 end
     self.per_page = rows * cols
@@ -272,7 +278,7 @@ function Gallery:_layout()
         margin = 0,
         padding = margin,
         width = self.dimen.w,
-        height = self.dimen.h,
+        height = height,
         self.content,
     }
 

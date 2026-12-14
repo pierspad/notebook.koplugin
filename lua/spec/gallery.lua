@@ -780,6 +780,19 @@ test("sorting sits at the right edge and updates live in the footer", function()
     assertEq(gallery.page, 1, "previous page")
 end)
 
+test("Updates stays above the navbar when the wrapper also adds a top bar", function()
+    for _,count in ipairs({0, 3, 25}) do
+        local gallery = newGallery(count)
+        local top = 60
+        gallery.dimen.h = gallery.dimen.h - 70
+        gallery._navbar_content_h = gallery.dimen.h - top
+        gallery:onShow()
+        gallery:paintTo(RectBB.new(), 0, top)
+        local b = gallery.updates_button.dimen
+        assertTrue(b.y + b.h < gallery.dimen.h, "Updates hidden behind launcher")
+    end
+end)
+
 test("page counter reserves two digits and Updates opens above its button", function()
     local gallery = newGallery(20)
     gallery.page, gallery.page_count = 1, 2
