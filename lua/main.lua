@@ -25,6 +25,7 @@ local Share = require("share")
 local Updater = require("updater")
 local Safe = require("safe")
 local UIManager = require("ui/uimanager")
+local ScreenRefresh = require("screenrefresh")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("i18n")
 
@@ -78,6 +79,14 @@ function Scribe:init()
     self.ui.menu:registerToMainMenu(self)
     installIcons()
     Updater.start(plugin_dir)
+end
+
+function Scribe:onSuspend()
+    ScreenRefresh.suspend()
+end
+
+function Scribe:onResume()
+    ScreenRefresh.resume()
 end
 
 function Scribe:addToMainMenu(menu_items)
@@ -135,7 +144,7 @@ function Scribe:openNotebook()
     if live_gallery and not live_gallery.closed then
         if UIManager:isWidgetShown(live_gallery) then
             if UIManager:getTopmostVisibleWidget() == live_gallery then
-                UIManager:setDirty(live_gallery, "ui")
+                UIManager:setDirty(live_gallery, ScreenRefresh.page())
                 return
             end
             -- Shown means present in the stack, including below Home. Dirtying
@@ -145,7 +154,7 @@ function Scribe:openNotebook()
             UIManager:close(live_gallery)
             live_gallery = nil
         else
-            UIManager:show(live_gallery, "ui")
+            UIManager:show(live_gallery, ScreenRefresh.page())
             return
         end
     end
@@ -174,17 +183,7 @@ function Scribe:openNotebook()
     }
     if Safe.failed or gallery.closed then return end
     live_gallery = gallery
-    --[[
-    Shown with an ordinary refresh, not the flashing one a fullscreen widget
-    gets by default.
-
-    A flash is worth its half-second before writing, which is why opening a
-    notebook still asks for one: a clean panel is what the ghosting of the
-    previous page would otherwise sit on. A grid of thumbnails is not written
-    on, and arriving at it should feel like the launcher's other tabs, which do
-    not flash.
-    --]]
-    UIManager:show(gallery, "ui")
+    UIManager:show(gallery, ScreenRefresh.page())
 end
 
 function Scribe:_openByName(name, folder, gallery, template, current)

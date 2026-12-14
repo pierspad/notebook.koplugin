@@ -13,7 +13,7 @@ return function(directory)
         "exportprogress documentformat documentstorage documenthistory pageselection exportpagesdialog " ..
         "gallerycard galleryheader gallerythumbnails pluginicons " ..
         "updatepolicy updateinstaller updatetransport updater releasenotes " ..
-        "canvasrender canvasrefresh canvaslifecycle notebooktoolbar notebooksettings galleryexport " ..
+        "kindlewindow screenrefresh canvasrender canvasrefresh canvaslifecycle notebooktoolbar notebooksettings galleryexport " ..
         "erasercanvas geometryink highlightink markerarea markerhit markerclip notebooktext selectioncanvas shapecanvas " ..
         "shapesnap snapcanvas stylusbridge stylusinput touchinput zoom zoomcache zoomcanvas zoomrefresh " ..
         "template templatepicker thumbnail tuning tuningdock widgets"):gmatch("%S+") do own[name] = true end

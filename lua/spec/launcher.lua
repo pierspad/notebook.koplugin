@@ -6,7 +6,10 @@ local UI=require('ui/uimanager')
 local stack={};local created=0
 UI.isWidgetShown=function(_,w) for _,v in ipairs(stack) do if v==w then return true end end return false end
 UI.getTopmostVisibleWidget=function() return stack[#stack] end
-UI.show=function(_,w) stack[#stack+1]=w end
+local screen=require('device').screen
+local mode
+UI.show=function(_,w,m) stack[#stack+1]=w;mode=m end
+UI.setDirty=function(_,w,m) assert(w==stack[#stack]);mode=m end
 UI.close=function(_,w)
     w.closed=true
     for i=#stack,1,-1 do if stack[i]==w then table.remove(stack,i) end end
@@ -32,10 +35,17 @@ setfenv(chunk,env)
 local Plugin=chunk();local plugin=Plugin:extend{ui={}}
 plugin:openNotebook()
 local gallery=stack[#stack];gallery.folder='notes'
+assert(mode=='ui','generic gallery refresh changed')
+screen.waveform_partial=4
+screen._isREAGLWaveFormMode=function(_,wf) return wf==4 end
+screen.refreshPartial=function() end
+plugin:openNotebook()
+assert(mode=='partial','visible gallery retry used '..tostring(mode))
 plugin:openNotebook()
 assert(created==1 and #stack==1,'repeat launch duplicated gallery')
 stack[#stack+1]={name='home',covers_fullscreen=true}
 plugin:openNotebook()
+assert(mode=='partial','launcher transition left the gallery on AUTO')
 assert(stack[#stack].on_open,'covered gallery launch remained on Home')
 assert(#stack==2,'covered gallery launch duplicated window stack')
 assert(stack[#stack].folder=='notes','reopening lost current folder')
@@ -78,3 +88,44 @@ assert(not plugin:_openByName('valid','',nil,'blank',active))
 assert(stack[#stack]==active and not active.closed and #stack==3)
 assert(#remember==30,'failed switch polluted recent notebooks')
 print('launcher replacements: 30 single-canvas switches; failed load/new save/current save preserve active notebook')
+
+-- Closing a window exposes Amazon Home. Only release the guard on sleep.
+local guard=require("screenrefresh")
+local opens,closes=0,0
+local function connect()
+    opens=opens+1
+    return function() closes=closes+1 end
+end
+guard.show(connect)
+guard.show(connect)
+assert(opens==1 and closes==0)
+plugin:onSuspend()
+plugin:onSuspend()
+assert(closes==1)
+guard.show(function() error("X11 unavailable") end)
+guard.show(connect)
+assert(opens==2)
+plugin:onSuspend()
+assert(closes==2)
+
+-- Drive the plugin events with the same model and launcher gates as the Kindle.
+local device=require("device")
+local getenv=os.getenv
+local oldmodel=device.model
+device.model="KindleScribe"
+os.getenv=function(key)
+    if key=="AWESOME_STOPPED" then return "yes" end
+    return getenv(key)
+end
+package.loaded.kindlewindow=connect
+for i=1,100 do
+    plugin:onResume()
+    plugin:onResume()
+    assert(opens==2+i and closes==1+i)
+    plugin:onSuspend()
+    plugin:onSuspend()
+    assert(closes==opens)
+end
+package.loaded.kindlewindow=nil
+device.model=oldmodel
+os.getenv=getenv

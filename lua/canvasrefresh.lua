@@ -3,6 +3,7 @@ local Device = require("device")
 local Rect = require("rect")
 local Tuning = require("tuning")
 local UIManager = require("ui/uimanager")
+local ScreenRefresh = require("screenrefresh")
 local time = require("ui/time")
 local Screen = Device.screen
 local Refresh = {}
@@ -138,8 +139,7 @@ function Refresh:_runReconcile()
     -- preview. REAGL drives the committed gray/color over the whole dirty box.
     -- This can wait for panel completion: issue it only once after the quiet
     -- window, never on contact or lift, and keep other backends' UI policy.
-    local reagl = color and Screen.refreshPartial and Screen._isREAGLWaveFormMode
-        and Screen.waveform_partial ~= nil and Screen:_isREAGLWaveFormMode(Screen.waveform_partial)
+    local reagl = color and ScreenRefresh.hasReagl()
     if reagl then
         Screen:refreshPartial(x, y, w, h, Screen.isColorEnabled and Screen:isColorEnabled())
     else

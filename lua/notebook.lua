@@ -20,6 +20,7 @@ local Tuning = require("tuning")
 local TuningDock = require("tuningdock")
 local Size = require("ui/size")
 local UIManager = require("ui/uimanager")
+local ScreenRefresh = require("screenrefresh")
 local _ = require("i18n")
 local Safe = require("safe")
 
@@ -341,7 +342,7 @@ end
 
 function Notebook:_fullRepaint()
     self:_updatePageText()
-    UIManager:setDirty(self, "ui")
+    UIManager:setDirty(self, ScreenRefresh.page())
 end
 
 function Notebook:_close()
@@ -456,6 +457,7 @@ function Notebook:onOutOfScreenSaver()
 end
 
 function Notebook:onShow()
+    ScreenRefresh.show()
     self.canvas:start()
     self.clock_tick = self.clock_tick or Safe.wrap("notebook:clock", function()
         if self.closed or self.suspended then return end

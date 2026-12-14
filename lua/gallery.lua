@@ -32,6 +32,7 @@ local TextWidget = require("ui/widget/textwidget")
 local NewNotebook = require("newnotebook")
 local Thumbnail = require("thumbnail")
 local UIManager = require("ui/uimanager")
+local ScreenRefresh = require("screenrefresh")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local InputContainer = require("ui/widget/container/inputcontainer")
@@ -396,7 +397,7 @@ us, the widget on UIManager's stack is its container and not us, and only
 widgets on the stack can be marked. "all" covers both cases.
 --]]
 function Gallery:_repaint(mode)
-    UIManager:setDirty("all", mode or "ui")
+    UIManager:setDirty("all", mode or ScreenRefresh.page())
 end
 
 --[[--
@@ -1001,6 +1002,7 @@ function Gallery:onCloseWidget()
 end
 
 function Gallery:onShow()
+    ScreenRefresh.show()
     self:_layout()
     return true
 end
