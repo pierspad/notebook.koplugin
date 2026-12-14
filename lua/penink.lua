@@ -33,7 +33,8 @@ local function edgeX(ax,ay,bx,by,y,left,right)
     return left,right
 end
 
-local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy)
+local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy,density)
+    local coverage=0.74*(density or 1)
     local h=bb:getHeight()
     local w=bb:getWidth()
     local first=math.max(0,math.ceil(math.min(y0-r0,y1-r1)))
@@ -93,7 +94,7 @@ local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy)
                     local t=length>0 and math.max(0,math.min(1,((x-x0)*dx+y_dot)/len2)) or 0
                     local r=r0+dr*t
                     local ox,oy=x-x0-dx*t,dy0-dy*t
-                    if grain(x+gx,y+gy)<0.74*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
+                    if grain(x+gx,y+gy)<coverage*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
                         data[base+x]=cbyte
                     end
                 end
@@ -106,7 +107,7 @@ local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy)
                     local t=length>0 and math.max(0,math.min(1,((x-x0)*dx+y_dot)/len2)) or 0
                     local r=r0+dr*t
                     local ox,oy=x-x0-dx*t,dy0-dy*t
-                    if grain(x+gx,y+gy)<0.74*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
+                    if grain(x+gx,y+gy)<coverage*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
                         data[idx]=cbyte
                     end
                     idx=idx+step
@@ -116,7 +117,7 @@ local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy)
                     local t=length>0 and math.max(0,math.min(1,((x-x0)*dx+y_dot)/len2)) or 0
                     local r=r0+dr*t
                     local ox,oy=x-x0-dx*t,dy0-dy*t
-                    if grain(x+gx,y+gy)<0.74*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
+                    if grain(x+gx,y+gy)<coverage*(1-0.4*math.min(1,(ox*ox+oy*oy)/(r*r))) then
                         bb:setPixel(x,y,color)
                     end
                 end
@@ -125,10 +126,10 @@ local function drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx,gy)
     end
 end
 
-function PenInk.draw(bb,x0,y0,r0,x1,y1,r1,color,rgb,pencil,gx,gy)
+function PenInk.draw(bb,x0,y0,r0,x1,y1,r1,color,rgb,pencil,gx,gy,pattern)
     r0,r1=math.max(0.5,r0),math.max(0.5,r1)
     if pencil then
-        return drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx or 0,gy or 0)
+        return drawPencil(bb,x0,y0,r0,x1,y1,r1,color,gx or 0,gy or 0,pattern and pattern.density)
     end
     local h=bb:getHeight()
     local w=bb:getWidth()
@@ -179,7 +180,15 @@ function PenInk.draw(bb,x0,y0,r0,x1,y1,r1,color,rgb,pencil,gx,gy)
         end
         left,right=math.max(0,math.ceil(left)),math.min(maxx,math.floor(right))
         if left<=right then
-            if fast_rot0 then
+            if pattern then
+                local row=y%4*4
+                if fast_rot0 then
+                    local base=stride*y
+                    for x=left,right do data[base+x]=pattern[row+x%4] and cbyte or 255-cbyte end
+                else
+                    for x=left,right do bb:setPixel(x,y,pattern[row+x%4] and color or BB.COLOR_WHITE) end
+                end
+            elseif fast_rot0 then
                 ffi.fill(data+stride*y+left,right-left+1,cbyte)
             else
                 Raster.rect(bb,left,y,right-left+1,1,color,rgb and bb.paintRectRGB32)

@@ -11,7 +11,12 @@ local TYPE_BBRGB16 = BB.TYPE_BBRGB16
 local BLACK = BB.COLOR_BLACK
 
 local function paintRowSlow(bb, py, left, right, color, tint, preview)
-    if preview then
+    if type(preview)=="table" then
+        local row=py%4*4
+        for px=left,right do
+            if preview[row+px%4] then bb:setPixel(px,py,BLACK) end
+        end
+    elseif preview then
         for px = left + (-(left+py) % 4), right, 4 do
             bb:setPixel(px, py, BLACK)
         end
@@ -101,6 +106,21 @@ local function paintRowBB8Rot0(data, stride, tint, py, left, right)
     local base = stride * py
     for idx = base + left, base + right do
         if data[idx] > tint then data[idx] = tint end
+    end
+end
+
+-- Same four-pixel diagonal pattern as setPixel, in viewport coordinates.
+local function previewRowBB8(data, stride, _, y, left, right)
+    local base = stride * y
+    for idx = base + left + (-(left+y) % 4), base + right, 4 do
+        data[idx] = 0
+    end
+end
+
+local function toneRowBB8(data,stride,pattern,y,left,right)
+    local base,row=stride*y,y%4*4
+    for x=left,right do
+        if pattern[row+x%4] then data[base+x]=0 end
     end
 end
 
@@ -198,12 +218,27 @@ function HighlightInk.drawSegment(bb,x0,y0,r0,x1,y1,r1,color,first,last,steps,pr
     local maxx=bb:getWidth()-1
     local ex0,ex1=math.ceil(x0-r0-1e-8),math.floor(x0+r0+1e-8)
     local ey0,ey1=math.ceil(y0-r0-1e-8),math.floor(y0+r0+1e-8)
-    local fast_rot0 = not preview and uint8pt and type(bb) == "cdata"
+    local fast_rot0 = uint8pt and type(bb) == "cdata"
         and bb:getType() == TYPE_BB8 and bb:getRotation() == 0 and bb:getInverse() == 0
     local data, stride
     if fast_rot0 then
         data = ffi.cast(uint8pt, bb.data)
         stride = tonumber(bb.stride)
+    end
+    local paintRow = preview and previewRowBB8 or paintRowBB8Rot0
+    if fast_rot0 and type(preview)=="table" then paintRow,tint=toneRowBB8,preview end
+    -- Rows inside both endpoint squares contain the entire horizontal
+    -- sweep. Compute their common span once, especially for wide markers.
+    local middle0,middle1=1,0
+    local ml,mr
+    if first==0 and last==steps and dr==0 then
+        middle0=math.max(ey0,math.ceil(y1-r1-1e-8))
+        middle1=math.min(ey1,math.floor(y1+r1+1e-8))
+        ml=math.max(0,math.ceil(math.min(x0,x1)-r0-1e-8))
+        mr=math.min(maxx,math.floor(math.max(x0,x1)+r0+1e-8))
+        if exclude_start then
+            if dx>=0 then ml=math.max(ml,ex1+1) else mr=math.min(mr,ex0-1) end
+        end
     end
     local d0,d1=-dy-dr,dy-dr
     -- Solve the two vertical square-side inequalities for t, then evaluate
@@ -211,6 +246,13 @@ function HighlightInk.drawSegment(bb,x0,y0,r0,x1,y1,r1,color,first,last,steps,pr
     -- exact continuous sweep, including pressure changes, without constructing
     -- a polygon or sampling a series of stamps for each digitizer event.
     for y=ymin,ymax do
+        if y>=middle0 and y<=middle1 then
+            if ml<=mr then
+                if fast_rot0 then paintRow(data,stride,tint,y,ml,mr)
+                else paintRowSegmentSlow(bb,y,ml,mr,color,tint,preview) end
+            end
+            goto next_row
+        end
         local low,high=a,b
         local c0,c1=y-y0-r0,y0-y-r0
         local valid=true
@@ -227,19 +269,20 @@ function HighlightInk.drawSegment(bb,x0,y0,r0,x1,y1,r1,color,first,last,steps,pr
                 if exclude_start and y>=ey0 and y<=ey1 then
                     local lright,rleft=math.min(right,ex0-1),math.max(left,ex1+1)
                     if left<=lright then
-                        if fast_rot0 then paintRowBB8Rot0(data,stride,tint,y,left,lright)
+                        if fast_rot0 then paintRow(data,stride,tint,y,left,lright)
                         else paintRowSegmentSlow(bb,y,left,lright,color,tint,preview) end
                     end
                     if rleft<=right then
-                        if fast_rot0 then paintRowBB8Rot0(data,stride,tint,y,rleft,right)
+                        if fast_rot0 then paintRow(data,stride,tint,y,rleft,right)
                         else paintRowSegmentSlow(bb,y,rleft,right,color,tint,preview) end
                     end
                 else
-                    if fast_rot0 then paintRowBB8Rot0(data,stride,tint,y,left,right)
+                    if fast_rot0 then paintRow(data,stride,tint,y,left,right)
                     else paintRowSegmentSlow(bb,y,left,right,color,tint,preview) end
                 end
             end
         end
+        ::next_row::
     end
 end
 

@@ -23,6 +23,7 @@ for i=1,400 do
     local r0,r1=math.random(5,350)/10,math.random(5,350)/10
     if i%2==0 then r1=r0 end
     local first,last,steps=math.random(0,4),math.random(6,10),10
+    if i%4==0 then first,last=0,steps end
     for _,preview in ipairs({false,true}) do
         local bb=FakeBB.new(96,88)
         for x=0,95 do bb:set(x,32,100) end

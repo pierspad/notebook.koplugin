@@ -4,6 +4,7 @@
 local Device = require("device")
 local Blitbuffer = require("ffi/blitbuffer")
 local Rect = require("rect")
+local Renderer = require("renderer")
 local LiveInk = {}
 local Screen = Device.screen
 local TILE_SIZE = 128
@@ -17,8 +18,9 @@ function LiveInk:_beginLiveInk(stroke)
         for _, tile in ipairs(self.tiles) do tile.bb:free() end
         self.tiles, self.seen, self.freed = {}, {}, true
     end
+    local tone = stroke.tool=="highlighter" and (stroke.tint or 160) or color
     self.live_ink = {base=base, brush={tool=stroke.tool,
-        pen_style=stroke.pen_style, width=stroke.width, color=0, live_preview=true}}
+        pen_style=stroke.pen_style, width=stroke.width, color=0, live_preview=Renderer.previewPattern(tone,stroke.width)}}
 end
 
 -- Call before rendering a segment; a previously captured tile must retain its

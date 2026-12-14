@@ -62,13 +62,35 @@ local function rgbComponents(value)
     return r, g, b
 end
 
+local function luminance(r,g,b)
+    return math.floor((4898*r + 9618*g + 1869*b) / 16384 + 0.5)
+end
+
+-- Ordered coverage is anchored to the viewport, so retracing a segment
+-- neither darkens it nor moves the pattern. Keep light ink visible.
+-- Distribute the first four dots across all rows and columns. A conventional
+-- Bayer matrix can make a horizontal or vertical hairline disappear entirely.
+local ranks = {0,10,5,15, 12,6,9,3, 7,13,2,8, 11,1,14,4}
+local patterns = {}
+function Renderer.previewPattern(value, width)
+    local gray = value >= 0x1000000 and luminance(rgbComponents(value)) or value
+    local level = math.max(1,math.min(16,math.floor((255-gray)*16/255+0.5)))
+    if width and width<3 then level=math.max(4,level) end
+    if not patterns[level] then
+        local pattern = {density=level/16}
+        for i=1,16 do pattern[i-1]=ranks[i]<level end
+        patterns[level]=pattern
+    end
+    return patterns[level]
+end
+
 local function displayColor(value, color_enabled)
     if type(value) == "number" and value >= 0x1000000 and value <= 0x1FFFFFF then
         local r, g, b = rgbComponents(value)
         if color_enabled then
             return Blitbuffer.ColorRGB32(r, g, b, 0xFF)
         end
-        return Blitbuffer.Color8(math.floor((4898 * r + 9618 * g + 1869 * b) / 16384 + 0.5))
+        return Blitbuffer.Color8(luminance(r,g,b))
     end
     return Blitbuffer.Color8(value or 0)
 end
@@ -187,7 +209,7 @@ function Renderer.drawSegment(bb, stroke, x0, y0, p0, x1, y1, p1, clip, color_en
             HighlightInk.drawSegment(bb,x0,y0,r0,x1,y1,r1,color,0,1,1,
                 stroke.live_preview,exclude_start or (stroke.live_preview and dist>0))
         else
-            PenInk.draw(bb,x0,y0,r0,x1,y1,r1,color,is_rgb_ink,is_pencil,grain_x,grain_y)
+            PenInk.draw(bb,x0,y0,r0,x1,y1,r1,color,is_rgb_ink,is_pencil,grain_x,grain_y,stroke.live_preview)
         end
     end
 

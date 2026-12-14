@@ -61,3 +61,29 @@ for _, kind in ipairs({BB.TYPE_BBRGB32,BB.TYPE_BBRGB24,BB.TYPE_BBRGB16}) do
     end
 end
 print('RGB marker preserves dark channels on white, black, red, blue and gray; repeated passes are stable')
+
+-- Compare full sweeps with the same geometry evaluated on a partial interval.
+-- Use a nonzero viewport origin and inspect the surrounding guard pixels too.
+for _,preview in ipairs({true,false}) do
+    for _,exclude in ipairs({true,false}) do
+        local a,b=BB.new(130,100,BB.TYPE_BB8),BB.new(130,100,BB.TYPE_BB8)
+        a:fill(BB.COLOR_WHITE);b:fill(BB.COLOR_WHITE)
+        local av,bv=a:viewport(11,8,105,82),b:viewport(11,8,105,82)
+        local tint=BB.Color8(160)
+        for _,p in ipairs({{5,20,43,22},{90,51,30,48},{80,10,80,40},{98,74,120,74}}) do
+            local x,y,u,v=unpack(p)
+            Ink.drawSegment(av,x,y,14,u,v,14,tint,0,1,1,preview,exclude)
+            Ink.drawSegment(bv,x,y,14,2*u-x,2*v-y,14,tint,0,1,2,false,exclude)
+        end
+        for y=0,99 do for x=0,129 do
+            local expected=b:getPixel(x,y).a
+            if preview then
+                local covered=x>=11 and x<116 and y>=8 and y<90 and (x+y-19)%4==0
+                expected=covered and expected==160 and 0 or 255
+            end
+            assert(a:getPixel(x,y).a==expected,'marker sweep or viewport mismatch')
+        end end
+        a:free();b:free()
+    end
+end
+print('marker preview and final sweeps match partial intervals in a strided viewport')

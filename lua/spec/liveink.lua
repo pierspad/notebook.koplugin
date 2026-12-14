@@ -80,3 +80,35 @@ support.FakeBB.copy=copy;BB.new=allocate
 assert(copied<600*800/4,'short marker contact copied a full framebuffer')
 small:_endStroke()
 print('live ink: short contacts snapshot only touched framebuffer tiles')
+
+-- Compare live tones before pen-up, on exactly one period of the screen.
+for _,tool in ipairs({'pen','highlighter'}) do
+    for _,zoom in ipairs({1,2}) do
+        local previous=17
+        for _,value in ipairs({0x18E24AA,0x1FB8C00,0x1FDD835}) do
+            Screen.bb=support.FakeBB.new(160,200)
+            local c=Canvas:new{document=Document:new(nil),content={x=0,y=0,w=160,h=200}}
+            c.pen_width,c.highlighter_width=24,24
+            c.pen_style,c.pen_color,c.highlighter_color='fineliner',value,value
+            c:setZoom(zoom)
+            if zoom==1 then c:_beginStroke(tool,80,100,1)
+            else c:_zoomStylus({id=1,x=80,y=100,pressure=4095},tool) end
+            local dots=0
+            for y=98,101 do for x=78,81 do
+                if Screen.bb:get(x,y)==0 then dots=dots+1 end
+            end end
+            assert(dots>0 and dots<previous,tool..' live tone lost at '..zoom..'x: '..dots)
+            previous=dots
+            if zoom==1 then c:_endStroke() else c:_zoomStylus({id=-1},tool) end
+        end
+    end
+end
+local thin=require('renderer').previewPattern(0x1FDD835,1)
+for i=0,3 do
+    local horizontal,vertical=false,false
+    for j=0,3 do
+        horizontal=horizontal or thin[i*4+j]
+        vertical=vertical or thin[j*4+i]
+    end
+    assert(horizontal and vertical,'light hairline vanished on a pattern phase')
+end
