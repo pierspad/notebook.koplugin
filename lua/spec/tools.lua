@@ -352,6 +352,8 @@ do
     local panel=rec.shown[#rec.shown]
     panel:paintTo(Device.screen.bb,0,0)
     local area=panel.panel.dimen
+    local circle=Device.screen.bb.paintCircle
+    Device.screen.bb.paintCircle=function() error("pixel-wise swatch redraw") end
     local old_top=UI.getTopmostVisibleWidget
     UI.getTopmostVisibleWidget=function() return panel end
     local opening=rec.dirty[#rec.dirty]
@@ -363,6 +365,7 @@ do
     assert(#rec.dirty==n+1,'color change also repainted toolbar')
     local r=rec.dirty[#rec.dirty].region
     assert(not rec.dirty[#rec.dirty].widget,"repainted whole menu for a color")
+    Device.screen.bb.paintCircle=circle
     UI.getTopmostVisibleWidget=old_top
     assert(r and r.h<area.h and r.w<=area.w,'color change refreshed entire menu')
     panel.action_rows[8].row:onTap()

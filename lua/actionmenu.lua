@@ -74,18 +74,47 @@ function ColorSwatch:init()
     self.dimen = Geom:new{ w = ICON_SZ, h = ICON_SZ }
 end
 
+-- The two fixed radii share the midpoint circle outline. A filled swatch
+-- needs just one horizontal span per scanline, regardless of its color.
+local outlines = {}
+local function disk(bb, cx, cy, radius, color)
+    if radius <= 0 then return end
+    local widths = outlines[radius]
+    if not widths then
+        widths = {[0]=radius, [radius]=0}
+        local x, y, error_term = 0, radius, 1.25 - radius
+        while x < y do
+            x = x + 1
+            if error_term > 0 then
+                y = y - 1
+                error_term = error_term - 2*y + 1
+            end
+            error_term = error_term + 2*x + 1
+            if x <= y then
+                widths[x], widths[y] = y, x
+            end
+        end
+        outlines[radius] = widths
+    end
+    local fill = bb.paintRectRGB32 or bb.paintRect
+    for dy = -radius, radius do
+        local half = widths[math.abs(dy)]
+        fill(bb, cx-half, cy+dy, 2*half+1, 1, color)
+    end
+end
+
 function ColorSwatch:paintTo(bb, x, y)
     local cx, cy = x + math.floor(ICON_SZ / 2), y + math.floor(ICON_SZ / 2)
     local outer, inner = math.floor(ICON_SZ * 0.36), math.floor(ICON_SZ * 0.27)
     local color = swatchColor(self.color)
     if self.selected then
-        bb:paintCircle(cx, cy, outer,
+        disk(bb, cx, cy, outer,
             self.color == "black" and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK)
     end
-    bb:paintCircle(cx, cy, self.selected and inner or outer, color)
+    disk(bb, cx, cy, self.selected and inner or outer, color)
     if self.color == "white" and not self.selected then
-        bb:paintCircle(cx, cy, outer, Blitbuffer.COLOR_BLACK)
-        bb:paintCircle(cx, cy, inner, color)
+        disk(bb, cx, cy, outer, Blitbuffer.COLOR_BLACK)
+        disk(bb, cx, cy, inner, color)
     end
 end
 

@@ -13,6 +13,38 @@ end
 local Screen=Device.screen;Screen.refreshFast=function() end;Screen.refreshUI=function() end
 local nb=load('notebook'):new{document=load('document'):new('/tmp/text-menu.scribe')}
 nb:paintTo(Screen.bb,0,0)
+-- Compare the fast span path with KOReader's original pixel circles.
+local function checkSwatch(swatch)
+    local BB,ffi=require('ffi/blitbuffer'),require('ffi')
+    local size=swatch.dimen.w
+    local mid,outer,inner=math.floor(size/2),math.floor(size*0.36),math.floor(size*0.27)
+    local selected=swatch.selected
+    local original=Screen.isColorEnabled
+    for _,rgb in ipairs({false,true}) do
+        Screen.isColorEnabled=function() return rgb end
+        local actual=BB.new(size,size,rgb and BB.TYPE_BBRGB32 or BB.TYPE_BB8)
+        for _,state in ipairs({false,true}) do
+            swatch.selected=state
+            actual:fill(state and BB.COLOR_BLACK or BB.COLOR_WHITE)
+            local ref=actual:copy()
+            swatch:paintTo(actual,0,0)
+            if state then
+                ref:paintCircle(mid,mid,outer,swatch.color=='black' and BB.COLOR_WHITE or BB.COLOR_BLACK)
+            end
+            ref:paintCircle(mid,mid,state and inner or outer,actual:getPixel(mid,mid))
+            if swatch.color=='white' and not state then
+                ref:paintCircle(mid,mid,outer,BB.COLOR_BLACK)
+                ref:paintCircle(mid,mid,inner,BB.COLOR_WHITE)
+            end
+            local bytes=tonumber(ref.stride)*ref.h
+            assert(ffi.string(actual.data,bytes)==ffi.string(ref.data,bytes),'circle raster mismatch')
+            ref:free()
+        end
+        actual:free()
+    end
+    swatch.selected=selected
+    Screen.isColorEnabled=original
+end
 local menu;local UI=require('ui/uimanager');UI.show=function(_,w) menu=w end
 for _,index in ipairs(arg[4]=="editor-only" and {} or {1,2,5,6}) do
  nb:paintTo(Screen.bb,0,0)
@@ -56,6 +88,7 @@ for _,index in ipairs(arg[4]=="editor-only" and {} or {1,2,5,6}) do
     if item.action.swatch then
         local swatch=item.row.icon_widget
         assert(not swatch.free,'native swatch unexpectedly owns a buffer')
+        checkSwatch(swatch)
         checkRefresh(item.row)
         assert(item.row.icon_widget==swatch and swatch.selected,'colour selection failed')
     end
