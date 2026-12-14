@@ -51,7 +51,9 @@ name collisions.
   with paper. Clip direct raster writes and refresh rectangles to their owning
   viewport.
 - **Treat live preview as temporary.** Colored ink may use a fast binary preview
-  while the stylus moves. Restore its saved pixels before drawing final ink,
+  while the stylus moves. Use viewport-anchored 4×4 dot coverage for pen and
+  marker luminance, and scale pencil grain density. Keep marker gaps transparent.
+  Restore the saved pixels before drawing final ink,
   then reconcile the dirty region only after contact is idle. Do not run slow
   waveforms underneath active input. `liveink.lua` captures touched 128-pixel
   tiles before preview writes, using tightly allocated buffers; copying a
@@ -61,8 +63,26 @@ name collisions.
   Their latency and flashing behavior differ by backend. Coalesce work and
   defer blocking updates until the canvas is at rest. Gray/color debt uses one
   clipped regional `refreshPartial` after the idle delay only when the backend
-  explicitly identifies its partial waveform as REAGL. Other paths retain UI
+  explicitly identifies its partial waveform as REAGL. On those devices use
+  the same mode for gallery and whole-page transitions to clear stale pixels
+  left by AUTO. Other devices retain UI
   refresh. Preserve the manual full refresh; avoid a slow update per pen lift.
+- **Isolate the Scribe framebuffer.** When KOReader has paused awesome on
+  KindleScribe, map a background-free X11 window on first notebook use.
+  This clips stock Home redraws. Closing it exposes Home, so retain it across
+  KOReader views, release on suspend and restore on resume. No XCB calls
+  run in the pen loop. Missing X11 support leaves ordinary rendering intact.
+- **Limit tool menu refreshes.** Resolve popover bounds after layout. Repaint
+  fixed opaque rows or the width strip directly only while the menu is on
+  top and the canvas is awake. Text preview changes still need the panel.
+  The native menu check reconstructs the screen from requested regions and
+  compares it byte for byte with a fresh paint over the same background.
+- **Coalesce live previews.** At 1× the trailing ink timer waits for both
+  the remaining refresh interval and the idle minimum (20 ms by default).
+  Shape creation and handle transforms use the previous dirty area to scale
+  from 20 ms to 50 ms at half a page, respecting longer configured intervals.
+  On release, commit a queued endpoint without submitting an intermediate
+  outline. Hold recognition checks the latest anchor time when its timer fires.
 - **Own native resources and callbacks.** Free blitbuffers when caches are
   replaced or screens close. Unschedule callbacks during teardown, and never
   let a delayed canvas callback paint over a screen that covers it. Pause all
