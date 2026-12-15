@@ -1,8 +1,9 @@
 -- Pure release/channel policy. No network, settings, filesystem or widgets.
-local M = { API = "https://api.github.com/repos/pierspad/notebook.koplugin/releases/latest",
-    API_ALL = "https://api.github.com/repos/pierspad/notebook.koplugin/releases?per_page=100",
+local M = { API = "https://api.github.com/repositories/1346525145/releases/latest",
+    API_ALL = "https://api.github.com/repositories/1346525145/releases?per_page=100",
     WEEK = 7 * 24 * 3600, MAX_ZIP = 8 * 1024 * 1024 }
 local ROOT = "https://github.com/pierspad/notebook.koplugin/releases/download/"
+local NEW_ROOT = "https://github.com/inkbound-tools/notebook.koplugin/releases/download/"
 local function parts(version)
     if type(version) ~= "string" then return end
     local a,b,c,suffix = version:match("^v?(%d+)%.(%d+)%.(%d+)(.*)$")
@@ -53,9 +54,10 @@ function M.release(data, include_prereleases)
     local p,s = parts(data.tag_name)
     if not p or (s ~= "") ~= data.prerelease then return nil, "Invalid release version tag" end
     local name = "notebook.koplugin-" .. data.tag_name .. ".zip"
+    local suffix = data.tag_name.."/"..name
     for _,asset in ipairs(type(data.assets)=="table" and data.assets or {}) do
         if type(asset)=="table" and asset.name==name and asset.state=="uploaded"
-            and asset.browser_download_url==ROOT..data.tag_name.."/"..name
+            and (asset.browser_download_url==ROOT..suffix or asset.browser_download_url==NEW_ROOT..suffix)
             and type(asset.size)=="number" and asset.size>0 and asset.size<=M.MAX_ZIP
             and asset.size%1==0 and type(asset.digest)=="string"
             and asset.digest:match("^sha256:%x+$") and #asset.digest==71 then

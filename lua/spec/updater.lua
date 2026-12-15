@@ -14,6 +14,14 @@ local release={tag_name="v1.5.0",draft=false,prerelease=false,assets={{
  browser_download_url="https://github.com/pierspad/notebook.koplugin/releases/download/v1.5.0/notebook.koplugin-v1.5.0.zip",
  digest="sha256:"..string.rep("a",64)}}}
 assert(Policy.release(release))
+local original_url = release.assets[1].browser_download_url
+release.assets[1].browser_download_url = original_url:gsub("pierspad", "inkbound-tools")
+assert(Policy.release(release), "Transferred repository must remain installable")
+release.assets[1].browser_download_url = original_url:gsub("pierspad", "inkbound-tools-extra")
+assert(not Policy.release(release))
+release.assets[1].browser_download_url = original_url
+assert(Policy.API == "https://api.github.com/repositories/1346525145/releases/latest")
+assert(Policy.API_ALL == "https://api.github.com/repositories/1346525145/releases?per_page=100")
 release.prerelease=true;assert(not Policy.release(release));release.prerelease=false
 release.tag_name="v1.5.0-dev.1";assert(not Policy.release(release));release.tag_name="v1.5.0"
 release.assets[1].digest=nil;assert(not Policy.release(release))
