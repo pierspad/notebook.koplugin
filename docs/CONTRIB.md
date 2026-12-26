@@ -8,7 +8,7 @@ Contrib pins a commit; it does not automatically track new releases. Inkbound To
 maintains a [shared stable-release sync script and maintenance guide](https://github.com/inkbound-tools/.github/blob/main/docs/MAINTENANCE.md).
 The script proposes stable Notebook and Library Sync updates in one PR, checks
 release artifacts and CI, and never merges upstream changes automatically.
-The local daily timer and its limitations are documented in that guide.
+Run it on request after stable publication; no scheduled tasks or commit/push hooks are installed.
 
 Use upstream release ZIPs for installation: source under `lua/` is not an installable
 plugin directory. Before publishing a stable release, run `make ci` and
